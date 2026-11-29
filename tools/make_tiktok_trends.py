@@ -1,18 +1,17 @@
 """Три ролика под российские тикток-форматы: угадайка, бюджет, проверка.
 
 Запуск: python3 tools/make_tiktok_trends.py
-Использует ту же модель Piper и стиль, что и make_tiktok_video.py.
+Озвучка: SvetlanaNeural через Edge TTS, +12% — голос в стиле TikTok.
 """
 import os
-import re
 import shutil
 import subprocess
-import sys
 import tempfile
 
 from PIL import Image, ImageDraw
 
 import make_tiktok_video as base
+import tts_edge
 from make_tiktok_video import (
     W, H, FPS, BG, CARD, LINE, TEXT, MUTED, SOFT, GREEN, GREEN_DARK,
     ACCENT_SOFT, FADE, center_text, rounded, pill, phone, progress_bar,
@@ -20,8 +19,6 @@ from make_tiktok_video import (
 
 ROOT = base.ROOT
 FFMPEG = base.FFMPEG
-MODEL = base.MODEL
-CONFIG = base.CONFIG
 
 F = base.font
 
@@ -282,25 +279,8 @@ VIDEOS = [
 
 
 def prepare_audio(text, key):
-    wav = f"/tmp/tiktok_{key}.wav"
-    m4a = f"/tmp/tiktok_{key}.m4a"
-    if not os.path.exists(m4a):
-        txt = wav + ".txt"
-        with open(txt, "w", encoding="utf-8") as f:
-            f.write(text)
-        subprocess.run([
-            sys.executable, "-m", "piper",
-            "-m", MODEL, "-c", CONFIG,
-            "-i", txt, "-f", wav,
-            "--length_scale", "0.95",
-        ], check=True, stdout=subprocess.DEVNULL)
-        subprocess.run([FFMPEG, "-y", "-i", wav, "-c:a", "aac", "-b:a", "128k", m4a],
-                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    out = subprocess.run([FFMPEG, "-i", m4a], capture_output=True, text=True).stderr
-    m = re.search(r"Duration: (\d+):(\d+):([\d.]+)", out)
-    if not m:
-        raise RuntimeError("Не удалось определить длительность аудио")
-    return m4a, int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    m4a = f"/tmp/tiktok_{key}_edge.m4a"
+    return m4a, tts_edge.synth(text, m4a)
 
 
 def render_frame(scenes, t, duration):
